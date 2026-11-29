@@ -39,6 +39,8 @@ namespace NNT_Archipealgo
             "$ perished on the climb.", // Reference to Celeste.
             "$ was not The Imposter.", // Reference to Among Us.
             "$ got Crossworlded.", // Reference to Sonic Racing CrossWorlds.
+            "$ fired the laser.", // Reference to both Freedom Planet 2 itself and to System Shock.
+            "$ removed their OS Chip.", // Reference to NieR Automata.
         ];
 
         /// <summary>

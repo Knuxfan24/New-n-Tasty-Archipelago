@@ -77,6 +77,8 @@ namespace NNT_Archipealgo
         public static bool DVDUp = true;
         public static Color DVDColour = Color.white;
 
+        public static float ScottTrapTimer = 0;
+
         private void Awake()
         {
             // Set up the logger.
@@ -145,6 +147,20 @@ namespace NNT_Archipealgo
 
         private void OnGUI()
         {
+            // If the Scott The Woz Trap timer is above 0, then draw the blue border.
+            if (ScottTrapTimer > 0)
+            {
+                Texture2D scottTrapTexture = new(1, 1);
+                scottTrapTexture.SetPixel(0, 0, Color.blue);
+                scottTrapTexture.Apply();
+                GUIStyle scottTrapStyle = new();
+                scottTrapStyle.normal.background = scottTrapTexture;
+                GUI.Box(new Rect(0, 0, Screen.width, 32f * ((float)Screen.height / (float)720)), "", scottTrapStyle);
+                GUI.Box(new Rect(0, Screen.height - (32f * ((float)Screen.height / (float)720)), Screen.width, 32f * ((float)Screen.height / (float)720)), "", scottTrapStyle);
+                GUI.Box(new Rect(0, 0, 32f * (float)Screen.width / (float)1280, Screen.height), "", scottTrapStyle);
+                GUI.Box(new Rect(Screen.width - (32f * (float)Screen.width / (float)1280), 0, 32f * (float)Screen.width / (float)1280, Screen.height), "", scottTrapStyle);
+            }
+
             // If the DVD Screensaver Trap timer is above 0, then set the GUI colour to the random logo colour and draw the icon.
             if (DVDTimer > 0)
             {
@@ -271,8 +287,9 @@ namespace NNT_Archipealgo
                         session.Items.DequeueItem();
                     }
 
-                    // Reset the DVD Screensaver Trap timer so we don't have a long lingering one from previously received copies of the trap.
+                    // Reset the trap timers so we don't have any lingering ones from previously received copies of the traps.
                     DVDTimer = 0;
+                    ScottTrapTimer = 0;
 
                     // Set up the handler to update the remaining locations count on the Status Boards.
                     session.Locations.CheckedLocationsUpdated += SocketEvents.Socket_UpdateRemainingLocationsCount;
@@ -330,9 +347,9 @@ namespace NNT_Archipealgo
         {
             static void GenerateColour() => DVDColour = new((float)rng.NextDouble(), (float)rng.NextDouble(), (float)rng.NextDouble());
 
-            // Check if the DVD Screensaver is active and decrement its timer if so.
-            if (DVDTimer > 0)
-                DVDTimer -= Time.deltaTime;
+            // Check if the timer based traps are active and decrement them if so.
+            if (DVDTimer > 0) DVDTimer -= Time.deltaTime;
+            if (ScottTrapTimer > 0) ScottTrapTimer -= Time.deltaTime;
 
             // Bounce the DVD logo off edges and picking a new colour with each bounce.
             if (DVDXPos >= Screen.width - (256 * ((float)Screen.width / (float)1280))) { DVDRight = false; GenerateColour(); }

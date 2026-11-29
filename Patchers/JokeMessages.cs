@@ -125,6 +125,7 @@ namespace NNT_Archipealgo.Patchers
             new("What is the square root of a fish? Now I'm sad."), // Reference to Skullgirls.
             new("Momentum, a function of mass and velocity, is conserved between portals. In layman's terms, speedy thing goes in, speedy thing comes out."), // Reference to Portal.
             new("y cant metroid crawl?"), // Reference to the "y cant metroid crawl" meme.
+            new("YOU CAN'T CUT BACK ON FUNDING! YOU WILL REGRET THIS!"), // Reference to Sim City 2000.
         ];
 
         [HarmonyPostfix]

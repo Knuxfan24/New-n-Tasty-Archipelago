@@ -114,6 +114,7 @@ namespace NNT_Archipealgo
                 case "QuikSave Trap": App.getInstance().SaveQuickSave(); break;
                 case "Drop Trap": AbePatcher.DropTrap(); break;
                 case "DVD Screensaver Trap": Plugin.DVDTimer += 60 * item.Value; break;
+                case "Scott The Woz Trap": Plugin.ScottTrapTimer += 30 * item.Value; break;
 
                 // Unhandled items, throw an error into the console.
                 default: Plugin.consoleLog.LogError($"Item Type '{item.Key.ItemName}' (sent by '{item.Key.Source}' {item.Value} time(s)) not yet handled!"); return;
