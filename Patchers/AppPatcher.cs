@@ -1,17 +1,32 @@
 ﻿using Archipelago.MultiClient.Net.Enums;
 using Archipelago.MultiClient.Net.Packets;
+using System;
 
 namespace NNT_Archipealgo.Patchers
 {
     internal class AppPatcher
     {
         /// <summary>
-        /// Sets the required Mudokon count for the good ending to -1, forcing it to always play that one.
-        /// TODO: Change this so that genocide runs force the bad ending instead.
+        /// Hijacks the PlayMovie function and forcibly overwrites the ending depending on the goal type.
         /// </summary>
         [HarmonyPrefix]
-        [HarmonyPatch(typeof(App), "Start")]
-        static void ForceGoodEnding(ref int ___m_nMudokonsNeededForGoodEnding) => ___m_nMudokonsNeededForGoodEnding = -1;
+        [HarmonyPatch(typeof(App), "PlayMovie", new Type[] { typeof(Movie.eMovies), typeof(bool), typeof(bool) })]
+        static void ChangeEnding(ref Movie.eMovies movie, ref bool bPlayedFromFrontEnd)
+        {
+            // Don't bother changing the movie if its played from the menu.
+            if (bPlayedFromFrontEnd)
+                return;
+
+            // Force the good ending if we're not on a genocide run and the game is giving the bad ending.
+            if (movie == Movie.eMovies.BadEnding)
+                if ((long)Plugin.slotData["genocide"] == 0)
+                    movie = Movie.eMovies.GoodEnding;
+
+            // Force the bad ending if we are on a genocide run and the game is giving the good ending.
+            if (movie == Movie.eMovies.GoodEnding)
+                if ((long)Plugin.slotData["genocide"] == 1)
+                    movie = Movie.eMovies.BadEnding;
+        }
 
         /// <summary>
         /// Determines whether or not a chapter should be unlocked or not.
