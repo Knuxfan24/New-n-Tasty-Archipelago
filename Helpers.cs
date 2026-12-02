@@ -116,6 +116,16 @@ namespace NNT_Archipealgo
                 case "DVD Screensaver Trap": Plugin.DVDTimer += 60 * item.Value; break;
                 case "Scott The Woz Trap": Plugin.ScottTrapTimer += 30 * item.Value; break;
 
+                case "Empty Soulstorm Brew Bottle":
+                case "Expired Meech Munchie":
+                case "Train Manual":
+                case "Rotten Gabbit Egg":
+                case "Can of Aqua Bounce":
+                case "Half Eaten Scrab Cake":
+                case "Unbaked Paramite Pie":
+                    // These do literally nothing.
+                    break;
+
                 // Unhandled items, throw an error into the console.
                 default: Plugin.consoleLog.LogError($"Item Type '{item.Key.ItemName}' (sent by '{item.Key.Source}' {item.Value} time(s)) not yet handled!"); return;
             }
