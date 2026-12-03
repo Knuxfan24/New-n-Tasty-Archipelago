@@ -112,6 +112,7 @@ namespace NNT_Archipealgo
 
             // Patch all the functions that need patching.
             Harmony.CreateAndPatchAll(typeof(AbePatcher));
+            Harmony.CreateAndPatchAll(typeof(AkSoundEnginePatcher));
             Harmony.CreateAndPatchAll(typeof(AppPatcher));
             Harmony.CreateAndPatchAll(typeof(ChimeBellsPatcher));
             Harmony.CreateAndPatchAll(typeof(DirectoryStoryStonePatcher));
