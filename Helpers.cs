@@ -115,6 +115,7 @@ namespace NNT_Archipealgo
                 case "Drop Trap": AbePatcher.DropTrap(); break;
                 case "DVD Screensaver Trap": Plugin.DVDTimer += 60 * item.Value; break;
                 case "Scott The Woz Trap": Plugin.ScottTrapTimer += 30 * item.Value; break;
+                case "Orthographic Trap": Plugin.OrthographicTimer += 30 * item.Value; break;
 
                 case "Empty Soulstorm Brew Bottle":
                 case "Expired Meech Munchie":

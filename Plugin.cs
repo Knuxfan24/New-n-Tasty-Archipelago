@@ -69,15 +69,15 @@ namespace NNT_Archipealgo
         // RingLink based values.
         public static int RingLinkMudokonCount = 0;
 
-        // DVD Screensaver Trap values.
+        // Trap values.
         public static float DVDTimer = 0;
         public static float DVDXPos = (Screen.width / 2) - 128;
         public static float DVDYPos = (Screen.height / 2) - 128;
         public static bool DVDRight = true;
         public static bool DVDUp = true;
         public static Color DVDColour = Color.white;
-
         public static float ScottTrapTimer = 0;
+        public static float OrthographicTimer = 0;
 
         private void Awake()
         {
@@ -289,8 +289,10 @@ namespace NNT_Archipealgo
                     }
 
                     // Reset the trap timers so we don't have any lingering ones from previously received copies of the traps.
+                    // TODO: Not sure this works.
                     DVDTimer = 0;
                     ScottTrapTimer = 0;
+                    OrthographicTimer = 0;
 
                     // Set up the handler to update the remaining locations count on the Status Boards.
                     session.Locations.CheckedLocationsUpdated += SocketEvents.Socket_UpdateRemainingLocationsCount;
@@ -363,6 +365,28 @@ namespace NNT_Archipealgo
             else DVDXPos -= 8 * (Screen.width / 1280);
             if (DVDUp) DVDYPos -= 8 * (Screen.height / 720);
             else DVDYPos += 8 * (Screen.height / 720);
+
+            // Check that we're NOT on the main menu (have to look for its object as the SceneManager isn't useable) and that we have a main camera.
+            if (UnityEngine.GameObject.FindObjectOfType<MainMenuController>() == null && Camera.main != null)
+            {
+                // Decrement the Orthographic Timer.
+                if (OrthographicTimer > 0) OrthographicTimer -= Time.deltaTime;
+
+                // If the camer isn't Orthographic and the timer is above 0, then make it Orthographic.
+                // Size maths from https://discussions.unity.com/t/top-down-perspective-camera-fov-to-orthographic-size/224401/2.
+                if (!Camera.main.orthographic && OrthographicTimer > 0)
+                {
+                    Camera.main.orthographic = true;
+                    var halfFrustumHeight = 15 * Mathf.Tan(Camera.main.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                    Camera.main.orthographicSize = halfFrustumHeight;
+                }
+
+                // If the camer is Orthographic and the timer has hit 0, then make it Perspective again.
+                if (Camera.main.orthographic && OrthographicTimer <= 0)
+                {
+                    Camera.main.orthographic = false;
+                }
+            }
 
             // Decrement the timer by the game's delta time.
             infoTimer -= Time.deltaTime;
