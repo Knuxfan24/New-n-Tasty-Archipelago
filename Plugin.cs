@@ -70,6 +70,8 @@ namespace NNT_Archipealgo
         public static int RingLinkMudokonCount = 0;
 
         // Trap values.
+        public static List<ArchipelagoItem> BufferedTraps = [];
+        public static float BufferTrapTimer = -1;
         public static float DVDTimer = 0;
         public static float DVDXPos = (Screen.width / 2) - 128;
         public static float DVDYPos = (Screen.height / 2) - 128;
@@ -131,6 +133,7 @@ namespace NNT_Archipealgo
         private void Start()
         {
             StartCoroutine(ItemQueueLoop());
+            StartCoroutine(BufferedTrapLoop());
             StartCoroutine(RingLinkLoop());
 
             if (locationThread == null)
@@ -281,19 +284,6 @@ namespace NNT_Archipealgo
                     // Start the item queue timer.
                     itemQueueTimer = 1f;
 
-                    // Loop through and handle each item that has previously been received.
-                    foreach (ItemInfo item in session.Items.AllItemsReceived)
-                    {
-                        SocketEvents.SetUpQueue(item);
-                        session.Items.DequeueItem();
-                    }
-
-                    // Reset the trap timers so we don't have any lingering ones from previously received copies of the traps.
-                    // TODO: Not sure this works.
-                    DVDTimer = 0;
-                    ScottTrapTimer = 0;
-                    OrthographicTimer = 0;
-
                     // Set up the handler to update the remaining locations count on the Status Boards.
                     session.Locations.CheckedLocationsUpdated += SocketEvents.Socket_UpdateRemainingLocationsCount;
 
@@ -302,6 +292,20 @@ namespace NNT_Archipealgo
                     {
                         RemainingLocations = session.Locations.AllLocations.Count - session.Locations.AllLocationsChecked.Count
                     };
+
+                    // Loop through and handle each item that has previously been received.
+                    foreach (ItemInfo item in session.Items.AllItemsReceived)
+                    {
+                        SocketEvents.SetUpQueue(item);
+                        session.Items.DequeueItem();
+                    }
+
+                    // Send each item through the HandleItem function.
+                    foreach (KeyValuePair<ArchipelagoItem, int> item in itemQueue)
+                        Helpers.HandleItem(item, true);
+
+                    // Clear out the item queue.
+                    itemQueue = [];
 
                     // Fetch all the locations.
                     ReadOnlyCollection<long> locations = session.Locations.AllLocations;
@@ -490,6 +494,43 @@ namespace NNT_Archipealgo
                 yield return tick;
             }
         }
+
+        private IEnumerator BufferedTrapLoop()
+        {
+            while (Application.isPlaying)
+            {
+                if (BufferedTraps.Count > 0 && BufferTrapTimer == -1)
+                {
+                    BufferTrapTimer = rng.Next(5, 31);
+                    float delay = BufferTrapTimer;
+
+                    // Wait the randomized delay; abort early if no player yet, but keep waiting next frame until player exists.
+                    while (delay > 0f)
+                    {
+                        if (AbePatcher.player != null)
+                            delay -= Time.deltaTime;
+                        yield return null;
+                    }
+
+                    if (BufferedTraps.Count > 0)
+                    {
+                        var trap = BufferedTraps[0];
+                        Helpers.HandleItem(new(trap, 1));
+
+                        if (session != null && trap.Source == session.Players.GetPlayerName(session.ConnectionInfo.Slot))
+                            infoStringQueue.Add($"Activating your {trap.ItemName}.");
+                        else
+                            infoStringQueue.Add($"Activating {trap.ItemName} from {trap.Source}.");
+
+                        BufferedTraps.RemoveAt(0);
+                    }
+
+                    BufferTrapTimer = -1;
+                }
+                yield return null;
+            }
+        }
+
         private IEnumerator RingLinkLoop()
         {
             var tick = new WaitForSeconds(0.25f);
