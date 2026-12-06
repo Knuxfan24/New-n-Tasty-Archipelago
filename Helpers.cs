@@ -1,9 +1,8 @@
 ﻿using Archipelago.MultiClient.Net.Models;
-using BepInEx;
 using NNT_Archipealgo.CustomData;
 using NNT_Archipealgo.Patchers;
-using System;
 using System.IO;
+using System.Reflection;
 using static JAWStateMachine;
 
 namespace NNT_Archipealgo
@@ -110,12 +109,10 @@ namespace NNT_Archipealgo
                 case "Monsaic Lines": Plugin.save.UnlockedLocations[8] = true; break;
 
                 // TODO: Bother to store the traps in the save and replicate FP2's count system so that traps received while offline go into the buffer. Can't be bothered right now.
-                // TODO: Test the if player hidden check. Hopefully that'll fix receiving a shock trap during a door transition and such turning Abe invisible.
-                    // It doesn't seem to have worked...
                 case "Shock Trap":
                     if (AbePatcher.player != null)
                     {
-                        if (!AbePatcher.player.hidden)
+                        if ((int)typeof(App).GetField("LevelTransition", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(App.getInstance()) == 0)
                             AbePatcher.SetTrapState(SMStates.AbeZap);
                         else
                             Plugin.BufferedTraps.Add(item.Key);
@@ -127,7 +124,7 @@ namespace NNT_Archipealgo
                 case "Trip Trap": case "lol brawl reference":
                     if (AbePatcher.player != null)
                     {
-                        if (!AbePatcher.player.hidden)
+                        if ((int)typeof(App).GetField("LevelTransition", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(App.getInstance()) == 0)
                             AbePatcher.SetTrapState(SMStates.AbeLandDamage);
                         else
                             Plugin.BufferedTraps.Add(item.Key);
