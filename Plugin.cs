@@ -1,5 +1,4 @@
-﻿// TODO: Clean this up, the thread stuff is basically just copied 1 to 1 from Freedom Planet 2.
-// Padlock Sprite sourced from: https://karsiori.itch.io/pixel-art-padlock-pack-animated
+﻿// Padlock Sprite sourced from: https://karsiori.itch.io/pixel-art-padlock-pack-animated
 // DVD Screensaver Logo sourced from: https://commons.wikimedia.org/wiki/File:DVD_logo.svg
 global using HarmonyLib;
 global using System.Collections.Generic;
@@ -71,14 +70,16 @@ namespace NNT_Archipealgo
 
         // Trap values.
         public static List<ArchipelagoItem> BufferedTraps = [];
-        public static float BufferTrapTimer = -1;
+        private static float BufferTrapTimer = -1;
         public static float DVDTimer = 0;
-        public static float DVDXPos = (Screen.width / 2) - 128;
-        public static float DVDYPos = (Screen.height / 2) - 128;
-        public static bool DVDRight = true;
-        public static bool DVDUp = true;
-        public static Color DVDColour = Color.white;
+        private static float DVDXPos = (Screen.width / 2) - 128;
+        private static float DVDYPos = (Screen.height / 2) - 128;
+        private static bool DVDRight = true;
+        private static bool DVDUp = true;
+        private static Color DVDColour = Color.white;
+        private static Texture2D DVDTexture;
         public static float ScottTrapTimer = 0;
+        private static Texture2D ScottTexture;
         public static float OrthographicTimer = 0;
 
         private void Awake()
@@ -111,6 +112,14 @@ namespace NNT_Archipealgo
                                                    "Include Tutorial Signs",
                                                    false,
                                                    "Overwrites the tutorial signs with jokes as well.");
+
+            // Get the texture for the DVD Screensaver Logo.
+            DVDTexture = Helpers.GetTexture($@"{Paths.GameRootPath}\mod_overrides\Archipelago\dvd_screensaver.png");
+
+            // Create the "texture" for the Scott The Woz Trap.
+            ScottTexture = new(1, 1);
+            ScottTexture.SetPixel(0, 0, Color.blue);
+            ScottTexture.Apply();
 
             // Patch all the functions that need patching.
             Harmony.CreateAndPatchAll(typeof(AbePatcher));
@@ -154,11 +163,8 @@ namespace NNT_Archipealgo
             // If the Scott The Woz Trap timer is above 0, then draw the blue border.
             if (ScottTrapTimer > 0)
             {
-                Texture2D scottTrapTexture = new(1, 1);
-                scottTrapTexture.SetPixel(0, 0, Color.blue);
-                scottTrapTexture.Apply();
                 GUIStyle scottTrapStyle = new();
-                scottTrapStyle.normal.background = scottTrapTexture;
+                scottTrapStyle.normal.background = ScottTexture;
                 GUI.Box(new Rect(0, 0, Screen.width, 32f * ((float)Screen.height / (float)720)), "", scottTrapStyle);
                 GUI.Box(new Rect(0, Screen.height - (32f * ((float)Screen.height / (float)720)), Screen.width, 32f * ((float)Screen.height / (float)720)), "", scottTrapStyle);
                 GUI.Box(new Rect(0, 0, 32f * (float)Screen.width / (float)1280, Screen.height), "", scottTrapStyle);
@@ -169,7 +175,7 @@ namespace NNT_Archipealgo
             if (DVDTimer > 0)
             {
                 GUI.color = DVDColour;
-                GUI.DrawTexture(new Rect(DVDXPos, DVDYPos, 256f * ((float)Screen.width / (float)1280), 256f * ((float)Screen.height / (float)720)), Helpers.GetTexture($@"{Paths.GameRootPath}\mod_overrides\Archipelago\dvd_screensaver.png"), ScaleMode.ScaleToFit, true, 0f);
+                GUI.DrawTexture(new Rect(DVDXPos, DVDYPos, 256f * ((float)Screen.width / (float)1280), 256f * ((float)Screen.height / (float)720)), DVDTexture, ScaleMode.ScaleToFit, true, 0f);
             }
 
             // Reset the GUI colour to white to not interfere with the other UI elements.
