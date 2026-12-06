@@ -300,9 +300,17 @@ namespace NNT_Archipealgo
                         session.Items.DequeueItem();
                     }
 
-                    // Send each item through the HandleItem function.
+                    // Send each item through the HandleItem function. Also add the messages to the queue.
                     foreach (KeyValuePair<ArchipelagoItem, int> item in itemQueue)
+                    {
                         Helpers.HandleItem(item, true);
+                        string selfName = session != null ? session.Players.GetPlayerName(session.ConnectionInfo.Slot) : "";
+                        string message = $"Recieved {item.Key.ItemName} from {item.Key.Source}.";
+                        if (item.Key.Source == selfName) message = $"Found your {item.Key.ItemName}.";
+                        if (item.Value > 1) message = $"Recieved {item.Key.ItemName} ({item.Value}x) from {item.Key.Source}.";
+                        if (item.Key.Source == selfName && item.Value > 1) message = $"Found your {item.Key.ItemName} ({item.Value}x).";
+                        Plugin.infoStringQueue.Add(message);
+                    }
 
                     // Clear out the item queue.
                     itemQueue = [];
@@ -370,8 +378,8 @@ namespace NNT_Archipealgo
             if (DVDUp) DVDYPos -= 8 * (Screen.height / 720);
             else DVDYPos += 8 * (Screen.height / 720);
 
-            // Check that we're NOT on the main menu (have to look for its object as the SceneManager isn't useable) and that we have a main camera.
-            if (UnityEngine.GameObject.FindObjectOfType<MainMenuController>() == null && Camera.main != null)
+            // Check that we're NOT on the main menu (have to look for its object as the SceneManager isn't useable), that we have a main camera and aren't in an FMV.
+            if (UnityEngine.GameObject.FindObjectOfType<MainMenuController>() == null && Camera.main != null && App.getInstance().mState.mState != App.eState.Movie)
             {
                 // Decrement the Orthographic Timer.
                 if (OrthographicTimer > 0) OrthographicTimer -= Time.deltaTime;

@@ -9,7 +9,6 @@ namespace NNT_Archipealgo.Patchers
         private static readonly MethodInfo dropItem = typeof(Abe).GetMethod("DropPickUp", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly MethodInfo chantParticles = typeof(Abe).GetMethod("DestroyChantParticles", BindingFlags.NonPublic | BindingFlags.Instance);
         private static readonly MethodInfo sligState = typeof(Slig).GetMethod("EnqueueState", BindingFlags.NonPublic | BindingFlags.Instance, null, new Type[] { typeof(SMStates) }, null);
-        private static readonly MethodInfo speak = typeof(Abe).GetMethod("Speak", BindingFlags.NonPublic | BindingFlags.Instance);
 
         /// <summary>
         /// Holds a reference to the player's object.

@@ -111,6 +111,7 @@ namespace NNT_Archipealgo
 
                 // TODO: Bother to store the traps in the save and replicate FP2's count system so that traps received while offline go into the buffer. Can't be bothered right now.
                 // TODO: Test the if player hidden check. Hopefully that'll fix receiving a shock trap during a door transition and such turning Abe invisible.
+                    // It doesn't seem to have worked...
                 case "Shock Trap":
                     if (AbePatcher.player != null)
                     {
