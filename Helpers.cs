@@ -1,16 +1,15 @@
 ﻿using Archipelago.MultiClient.Net.Models;
-using BepInEx;
 using NNT_Archipealgo.CustomData;
 using NNT_Archipealgo.Patchers;
-using System;
 using System.IO;
+using System.Reflection;
 using static JAWStateMachine;
 
 namespace NNT_Archipealgo
 {
     internal class Helpers
     {
-        public static void HandleItem(KeyValuePair<ArchipelagoItem, int> item)
+        public static void HandleItem(KeyValuePair<ArchipelagoItem, int> item, bool fromStart = false)
         {
             switch (item.Key.ItemName)
             {
@@ -109,12 +108,58 @@ namespace NNT_Archipealgo
                 case "Zulag 4": Plugin.save.UnlockedLocations[7] = true; break;
                 case "Monsaic Lines": Plugin.save.UnlockedLocations[8] = true; break;
 
-                case "Shock Trap": AbePatcher.SetTrapState(SMStates.AbeZap); break;
-                case "Trip Trap": case "lol brawl reference": AbePatcher.SetTrapState(SMStates.AbeLandDamage); break;
-                case "QuikSave Trap": App.getInstance().SaveQuickSave(); break;
-                case "Drop Trap": AbePatcher.DropTrap(); break;
-                case "DVD Screensaver Trap": Plugin.DVDTimer += 60 * item.Value; break;
-                case "Scott The Woz Trap": Plugin.ScottTrapTimer += 30 * item.Value; break;
+                // TODO: Bother to store the traps in the save and replicate FP2's count system so that traps received while offline go into the buffer. Can't be bothered right now.
+                case "Shock Trap":
+                    if (AbePatcher.player != null)
+                    {
+                        if ((int)typeof(App).GetField("LevelTransition", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(App.getInstance()) == 0)
+                            AbePatcher.SetTrapState(SMStates.AbeZap);
+                        else
+                            Plugin.BufferedTraps.Add(item.Key);
+                    }
+                    else if (!fromStart)
+                        Plugin.BufferedTraps.Add(item.Key);
+                    break;
+
+                case "Trip Trap": case "lol brawl reference":
+                    if (AbePatcher.player != null)
+                    {
+                        if ((int)typeof(App).GetField("LevelTransition", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(App.getInstance()) == 0)
+                            AbePatcher.SetTrapState(SMStates.AbeLandDamage);
+                        else
+                            Plugin.BufferedTraps.Add(item.Key);
+                    }
+                    else if (!fromStart)
+                        Plugin.BufferedTraps.Add(item.Key);
+                    break;
+
+                case "QuikSave Trap":
+                    if (AbePatcher.player != null)
+                        App.getInstance().SaveQuickSave();
+                    else if (!fromStart)
+                        Plugin.BufferedTraps.Add(item.Key);
+                    break;
+
+                case "Drop Trap":
+                    if (AbePatcher.player != null)
+                        AbePatcher.DropTrap();
+                    else if (!fromStart)
+                        Plugin.BufferedTraps.Add(item.Key);
+                    break;
+
+                case "DVD Screensaver Trap": if (!fromStart) Plugin.DVDTimer += 60 * item.Value; break;
+                case "Scott The Woz Trap": if (!fromStart) Plugin.ScottTrapTimer += 30 * item.Value; break;
+                case "Orthographic Trap": if (!fromStart) Plugin.OrthographicTimer += 30 * item.Value; break;
+
+                case "Empty Soulstorm Brew Bottle":
+                case "Expired Meech Munchie":
+                case "Train Manual":
+                case "Rotten Gabbit Egg":
+                case "Can of Aqua Bounce":
+                case "Half Eaten Scrab Cake":
+                case "Unbaked Paramite Pie":
+                    // These do literally nothing.
+                    break;
 
                 // Unhandled items, throw an error into the console.
                 default: Plugin.consoleLog.LogError($"Item Type '{item.Key.ItemName}' (sent by '{item.Key.Source}' {item.Value} time(s)) not yet handled!"); return;

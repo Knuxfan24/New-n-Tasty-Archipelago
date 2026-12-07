@@ -1,5 +1,4 @@
-﻿// TODO: Clean this up, the thread stuff is basically just copied 1 to 1 from Freedom Planet 2.
-// Padlock Sprite sourced from: https://karsiori.itch.io/pixel-art-padlock-pack-animated
+﻿// Padlock Sprite sourced from: https://karsiori.itch.io/pixel-art-padlock-pack-animated
 // DVD Screensaver Logo sourced from: https://commons.wikimedia.org/wiki/File:DVD_logo.svg
 global using HarmonyLib;
 global using System.Collections.Generic;
@@ -96,15 +95,19 @@ namespace NNT_Archipealgo
         // RingLink based values.
         public static int RingLinkMudokonCount = 0;
 
-        // DVD Screensaver Trap values.
+        // Trap values.
+        public static List<ArchipelagoItem> BufferedTraps = [];
+        private static float BufferTrapTimer = -1;
         public static float DVDTimer = 0;
-        public static float DVDXPos = (Screen.width / 2) - 128;
-        public static float DVDYPos = (Screen.height / 2) - 128;
-        public static bool DVDRight = true;
-        public static bool DVDUp = true;
-        public static Color DVDColour = Color.white;
-
+        private static float DVDXPos = (Screen.width / 2) - 128;
+        private static float DVDYPos = (Screen.height / 2) - 128;
+        private static bool DVDRight = true;
+        private static bool DVDUp = true;
+        private static Color DVDColour = Color.white;
+        private static Texture2D DVDTexture;
         public static float ScottTrapTimer = 0;
+        private static Texture2D ScottTexture;
+        public static float OrthographicTimer = 0;
 
         private void Awake()
         {
@@ -137,8 +140,17 @@ namespace NNT_Archipealgo
                                                    false,
                                                    "Overwrites the tutorial signs with jokes as well.");
 
+            // Get the texture for the DVD Screensaver Logo.
+            DVDTexture = Helpers.GetTexture($@"{Paths.GameRootPath}\mod_overrides\Archipelago\dvd_screensaver.png");
+
+            // Create the "texture" for the Scott The Woz Trap.
+            ScottTexture = new(1, 1);
+            ScottTexture.SetPixel(0, 0, Color.blue);
+            ScottTexture.Apply();
+
             // Patch all the functions that need patching.
             Harmony.CreateAndPatchAll(typeof(AbePatcher));
+            Harmony.CreateAndPatchAll(typeof(AkSoundEnginePatcher));
             Harmony.CreateAndPatchAll(typeof(AppPatcher));
             Harmony.CreateAndPatchAll(typeof(ChimeBellsPatcher));
             Harmony.CreateAndPatchAll(typeof(DirectoryStoryStonePatcher));
@@ -157,6 +169,7 @@ namespace NNT_Archipealgo
         private void Start()
         {
             StartCoroutine(ItemQueueLoop());
+            StartCoroutine(BufferedTrapLoop());
             StartCoroutine(RingLinkLoop());
 
             if (locationThread == null)
@@ -177,11 +190,8 @@ namespace NNT_Archipealgo
             // If the Scott The Woz Trap timer is above 0, then draw the blue border.
             if (ScottTrapTimer > 0)
             {
-                Texture2D scottTrapTexture = new(1, 1);
-                scottTrapTexture.SetPixel(0, 0, Color.blue);
-                scottTrapTexture.Apply();
                 GUIStyle scottTrapStyle = new();
-                scottTrapStyle.normal.background = scottTrapTexture;
+                scottTrapStyle.normal.background = ScottTexture;
                 GUI.Box(new Rect(0, 0, Screen.width, 32f * ((float)Screen.height / (float)720)), "", scottTrapStyle);
                 GUI.Box(new Rect(0, Screen.height - (32f * ((float)Screen.height / (float)720)), Screen.width, 32f * ((float)Screen.height / (float)720)), "", scottTrapStyle);
                 GUI.Box(new Rect(0, 0, 32f * (float)Screen.width / (float)1280, Screen.height), "", scottTrapStyle);
@@ -192,7 +202,7 @@ namespace NNT_Archipealgo
             if (DVDTimer > 0)
             {
                 GUI.color = DVDColour;
-                GUI.DrawTexture(new Rect(DVDXPos, DVDYPos, 256f * ((float)Screen.width / (float)1280), 256f * ((float)Screen.height / (float)720)), Helpers.GetTexture($@"{Paths.GameRootPath}\mod_overrides\Archipelago\dvd_screensaver.png"), ScaleMode.ScaleToFit, true, 0f);
+                GUI.DrawTexture(new Rect(DVDXPos, DVDYPos, 256f * ((float)Screen.width / (float)1280), 256f * ((float)Screen.height / (float)720)), DVDTexture, ScaleMode.ScaleToFit, true, 0f);
             }
 
             // Reset the GUI colour to white to not interfere with the other UI elements.
@@ -311,17 +321,6 @@ namespace NNT_Archipealgo
                         // Start the item queue timer.
                         itemQueueTimer = 1f;
 
-                        // Loop through and handle each item that has previously been received.
-                        foreach (ItemInfo item in session.Items.AllItemsReceived)
-                        {
-                            SocketEvents.SetUpQueue(item);
-                            session.Items.DequeueItem();
-                        }
-
-                        // Reset the trap timers so we don't have any lingering ones from previously received copies of the traps.
-                        DVDTimer = 0;
-                        ScottTrapTimer = 0;
-
                         // Set up the handler to update the remaining locations count on the Status Boards.
                         session.Locations.CheckedLocationsUpdated += SocketEvents.Socket_UpdateRemainingLocationsCount;
 
@@ -330,6 +329,28 @@ namespace NNT_Archipealgo
                         {
                             RemainingLocations = session.Locations.AllLocations.Count - session.Locations.AllLocationsChecked.Count
                         };
+
+                        // Loop through and handle each item that has previously been received.
+                        foreach (ItemInfo item in session.Items.AllItemsReceived)
+                        {
+                            SocketEvents.SetUpQueue(item);
+                            session.Items.DequeueItem();
+                        }
+
+                        // Send each item through the HandleItem function. Also add the messages to the queue.
+                        foreach (KeyValuePair<ArchipelagoItem, int> item in itemQueue)
+                        {
+                            Helpers.HandleItem(item, true);
+                            string selfName = session != null ? session.Players.GetPlayerName(session.ConnectionInfo.Slot) : "";
+                            string message = $"Recieved {item.Key.ItemName} from {item.Key.Source}.";
+                            if (item.Key.Source == selfName) message = $"Found your {item.Key.ItemName}.";
+                            if (item.Value > 1) message = $"Recieved {item.Key.ItemName} ({item.Value}x) from {item.Key.Source}.";
+                            if (item.Key.Source == selfName && item.Value > 1) message = $"Found your {item.Key.ItemName} ({item.Value}x).";
+                            Plugin.infoStringQueue.Add(message);
+                        }
+
+                        // Clear out the item queue.
+                        itemQueue = [];
 
                         // Fetch all the locations.
                         ReadOnlyCollection<long> locations = session.Locations.AllLocations;
@@ -401,6 +422,28 @@ namespace NNT_Archipealgo
             else DVDXPos -= 8 * (Screen.width / 1280);
             if (DVDUp) DVDYPos -= 8 * (Screen.height / 720);
             else DVDYPos += 8 * (Screen.height / 720);
+
+            // Check that we're NOT on the main menu (have to look for its object as the SceneManager isn't useable), that we have a main camera and aren't in an FMV.
+            if (UnityEngine.GameObject.FindObjectOfType<MainMenuController>() == null && Camera.main != null && App.getInstance().mState.mState != App.eState.Movie)
+            {
+                // Decrement the Orthographic Timer.
+                if (OrthographicTimer > 0) OrthographicTimer -= Time.deltaTime;
+
+                // If the camer isn't Orthographic and the timer is above 0, then make it Orthographic.
+                // Size maths from https://discussions.unity.com/t/top-down-perspective-camera-fov-to-orthographic-size/224401/2.
+                if (!Camera.main.orthographic && OrthographicTimer > 0)
+                {
+                    Camera.main.orthographic = true;
+                    var halfFrustumHeight = 15 * Mathf.Tan(Camera.main.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                    Camera.main.orthographicSize = halfFrustumHeight;
+                }
+
+                // If the camer is Orthographic and the timer has hit 0, then make it Perspective again.
+                if (Camera.main.orthographic && OrthographicTimer <= 0)
+                {
+                    Camera.main.orthographic = false;
+                }
+            }
 
             // Decrement the timer by the game's delta time.
             infoTimer -= Time.deltaTime;
@@ -504,6 +547,43 @@ namespace NNT_Archipealgo
                 yield return tick;
             }
         }
+
+        private IEnumerator BufferedTrapLoop()
+        {
+            while (Application.isPlaying)
+            {
+                if (BufferedTraps.Count > 0 && BufferTrapTimer == -1)
+                {
+                    BufferTrapTimer = rng.Next(5, 31);
+                    float delay = BufferTrapTimer;
+
+                    // Wait the randomized delay; abort early if no player yet, but keep waiting next frame until player exists.
+                    while (delay > 0f)
+                    {
+                        if (AbePatcher.player != null)
+                            delay -= Time.deltaTime;
+                        yield return null;
+                    }
+
+                    if (BufferedTraps.Count > 0)
+                    {
+                        var trap = BufferedTraps[0];
+                        Helpers.HandleItem(new(trap, 1));
+
+                        if (session != null && trap.Source == session.Players.GetPlayerName(session.ConnectionInfo.Slot))
+                            infoStringQueue.Add($"Activating your {trap.ItemName}.");
+                        else
+                            infoStringQueue.Add($"Activating {trap.ItemName} from {trap.Source}.");
+
+                        BufferedTraps.RemoveAt(0);
+                    }
+
+                    BufferTrapTimer = -1;
+                }
+                yield return null;
+            }
+        }
+
         private IEnumerator RingLinkLoop()
         {
             var tick = new WaitForSeconds(0.25f);

@@ -41,6 +41,7 @@ namespace NNT_Archipealgo
             "$ got Crossworlded.", // Reference to Sonic Racing CrossWorlds.
             "$ fired the laser.", // Reference to both Freedom Planet 2 itself and to System Shock.
             "$ removed their OS Chip.", // Reference to NieR Automata.
+            "$ got bubbleised.", // Reference to Rayman Origins and Legends.
         ];
 
         /// <summary>
