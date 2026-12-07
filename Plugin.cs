@@ -44,6 +44,33 @@ namespace NNT_Archipealgo
         // The AP's save.
         public static ArchipelagoSave save;
 
+        /// <summary>
+        /// True only once a connection has fully succeeded and all the data the patchers rely on exists.
+        /// Patchers that can run before the player has connected can check this.
+        /// </summary>
+        public static bool IsConnected => session != null && slotData != null && save != null;
+
+        /// <summary>
+        /// Reads an integer slot data value, returning a fallback if it's missing or of an unexpected type.
+        /// </summary>
+        public static long GetSlotLong(string key, long fallback = 0)
+        {
+            if (slotData == null || !slotData.TryGetValue(key, out object value) || value == null)
+                return fallback;
+            try { return Convert.ToInt64(value); }
+            catch { return fallback; }
+        }
+
+        private static void ResetConnection()
+        {
+            session = null;
+            slotData = null;
+            save = null;
+            DeathLink = null;
+            itemQueueTimer = -1;
+            itemQueue.Clear();
+        }
+
         // The item queue and its timer.
         public static Dictionary<ArchipelagoItem, int> itemQueue = [];
         public static float itemQueueTimer = -1;
@@ -238,6 +265,8 @@ namespace NNT_Archipealgo
                 {
                     // Create our session and attempt to connect with our config settings.
                     session = ArchipelagoSessionFactory.CreateSession(Plugin.configServerAddress.Value);
+                    // Make this asynchronous so we don't block the game from loading because of invalid config
+                    // We should also skip over this step if there is no server address configured.
                     LoginResult connectionResult = session.TryConnectAndLogin("New 'n' Tasty", Plugin.configSlotName.Value, ItemsHandlingFlags.AllItems, null, null, null, Plugin.configPassword.Value, true);
 
                     // Check if the connection failed.
@@ -260,90 +289,100 @@ namespace NNT_Archipealgo
                         return;
                     }
 
-                    // Get the success data.
-                    LoginSuccessful connectionSuccess = (LoginSuccessful)connectionResult;
-
-                    // Push our connected message to the string queue.
-                    infoStringQueue.Add($"Connected to {configServerAddress.Value} as {configSlotName.Value}");
-
-                    // Get the slot data (add the post 1.0 tags if they're missing for some semblence of backwards compatibility) and debug print it.
-                    slotData = connectionSuccess.SlotData;
-                    if (!slotData.ContainsKey("genocide")) slotData.Add("genocide", 0L);
-                    if (!slotData.ContainsKey("bell_song_items")) slotData.Add("bell_song_items", 0L);
-                    foreach (var key in slotData)
-                        consoleLog.LogDebug($"{key.Key}: {key.Value} (Type: {key.Value.GetType()})");
-
-                    // Create and setup DeathLink stuff, enabling it if needed.
-                    DeathLink = session.CreateDeathLinkService();
-                    DeathLink.OnDeathLinkReceived += SocketEvents.Socket_ReceiveDeathLink;
-                    if ((long)slotData["death_link"] != 0)
-                        DeathLink.EnableDeathLink();
-                    AbePatcher.deathLinkAmnesty = (int)(long)slotData["death_link_amnesty"];
-
-                    // Add the RingLink tag if its enabled in our slot data.
-                    if ((long)slotData["ring_link"] != 0)
-                        session.ConnectionInfo.UpdateConnectionOptions([.. session.ConnectionInfo.Tags, .. new string[1] { "RingLink" }]);
-
-                    // Create the handler for item receives.
-                    session.Items.ItemReceived += SocketEvents.Socket_ReceiveItem;
-
-                    // Start the item queue timer.
-                    itemQueueTimer = 1f;
-
-                    // Set up the handler to update the remaining locations count on the Status Boards.
-                    session.Locations.CheckedLocationsUpdated += SocketEvents.Socket_UpdateRemainingLocationsCount;
-
-                    // Create our internal Archipelago save.
-                    save = new()
+                    try
                     {
-                        RemainingLocations = session.Locations.AllLocations.Count - session.Locations.AllLocationsChecked.Count
-                    };
+                        // Get the success data.
+                        LoginSuccessful connectionSuccess = (LoginSuccessful)connectionResult;
 
-                    // Loop through and handle each item that has previously been received.
-                    foreach (ItemInfo item in session.Items.AllItemsReceived)
-                    {
-                        SocketEvents.SetUpQueue(item);
-                        session.Items.DequeueItem();
+                        // Push our connected message to the string queue.
+                        infoStringQueue.Add($"Connected to {configServerAddress.Value} as {configSlotName.Value}");
+
+                        // Get the slot data (add the post 1.0 tags if they're missing for some semblence of backwards compatibility) and debug print it.
+                        slotData = connectionSuccess.SlotData;
+                        if (!slotData.ContainsKey("genocide")) slotData.Add("genocide", 0L);
+                        if (!slotData.ContainsKey("bell_song_items")) slotData.Add("bell_song_items", 0L);
+                        foreach (var key in slotData)
+                            consoleLog.LogDebug($"{key.Key}: {key.Value} (Type: {key.Value.GetType()})");
+
+                        // Create and setup DeathLink stuff, enabling it if needed.
+                        DeathLink = session.CreateDeathLinkService();
+                        DeathLink.OnDeathLinkReceived += SocketEvents.Socket_ReceiveDeathLink;
+                        if (GetSlotLong("death_link") != 0)
+                            DeathLink.EnableDeathLink();
+                        AbePatcher.deathLinkAmnesty = (int)GetSlotLong("death_link_amnesty");
+
+                        // Add the RingLink tag if its enabled in our slot data.
+                        if (GetSlotLong("ring_link") != 0)
+                            session.ConnectionInfo.UpdateConnectionOptions([.. session.ConnectionInfo.Tags, .. new string[1] { "RingLink" }]);
+
+                        // Create the handler for item receives.
+                        session.Items.ItemReceived += SocketEvents.Socket_ReceiveItem;
+
+                        // Start the item queue timer.
+                        itemQueueTimer = 1f;
+
+                        // Set up the handler to update the remaining locations count on the Status Boards.
+                        session.Locations.CheckedLocationsUpdated += SocketEvents.Socket_UpdateRemainingLocationsCount;
+
+                        // Create our internal Archipelago save.
+                        save = new()
+                        {
+                            RemainingLocations = session.Locations.AllLocations.Count - session.Locations.AllLocationsChecked.Count
+                        };
+
+                        // Loop through and handle each item that has previously been received.
+                        foreach (ItemInfo item in session.Items.AllItemsReceived)
+                        {
+                            SocketEvents.SetUpQueue(item);
+                            session.Items.DequeueItem();
+                        }
+
+                        // Send each item through the HandleItem function. Also add the messages to the queue.
+                        foreach (KeyValuePair<ArchipelagoItem, int> item in itemQueue)
+                        {
+                            Helpers.HandleItem(item, true);
+                            string selfName = session != null ? session.Players.GetPlayerName(session.ConnectionInfo.Slot) : "";
+                            string message = $"Recieved {item.Key.ItemName} from {item.Key.Source}.";
+                            if (item.Key.Source == selfName) message = $"Found your {item.Key.ItemName}.";
+                            if (item.Value > 1) message = $"Recieved {item.Key.ItemName} ({item.Value}x) from {item.Key.Source}.";
+                            if (item.Key.Source == selfName && item.Value > 1) message = $"Found your {item.Key.ItemName} ({item.Value}x).";
+                            Plugin.infoStringQueue.Add(message);
+                        }
+
+                        // Clear out the item queue.
+                        itemQueue = [];
+
+                        // Fetch all the locations.
+                        ReadOnlyCollection<long> locations = session.Locations.AllLocations;
+                        session.Locations.ScoutLocationsAsync(items =>
+                        {
+                            save.items = items;
+                        },
+                        false, [.. locations]);
+
+                        // Delete save slot 24 if it exists.
+                        // The GOG version doesn't even have the Steam Manager, so we specifically need to compile it out.
+                        #if !GOG
+                        if (File.Exists($"SaveGame/{SteamManager.GetInstance.GetAccountID()}/SaveSlot24.NnT"))
+                            File.Delete($"SaveGame/{SteamManager.GetInstance.GetAccountID()}/SaveSlot24.NnT");
+                        #else
+                        if (File.Exists($"SaveGame/SaveSlot24.NnT"))
+                            File.Delete($"SaveGame/SaveSlot24.NnT");
+                        #endif
+
+                        // Load the now nonexistant save slot 24.
+                        App.getInstance().LoadSaveFile(24);
+
+                        // Force the menu to advance to the main menu.
+                        menu.SaveSlotToFrontEnd();
                     }
-
-                    // Send each item through the HandleItem function. Also add the messages to the queue.
-                    foreach (KeyValuePair<ArchipelagoItem, int> item in itemQueue)
+                    catch (Exception ex)
                     {
-                        Helpers.HandleItem(item, true);
-                        string selfName = session != null ? session.Players.GetPlayerName(session.ConnectionInfo.Slot) : "";
-                        string message = $"Recieved {item.Key.ItemName} from {item.Key.Source}.";
-                        if (item.Key.Source == selfName) message = $"Found your {item.Key.ItemName}.";
-                        if (item.Value > 1) message = $"Recieved {item.Key.ItemName} ({item.Value}x) from {item.Key.Source}.";
-                        if (item.Key.Source == selfName && item.Value > 1) message = $"Found your {item.Key.ItemName} ({item.Value}x).";
-                        Plugin.infoStringQueue.Add(message);
+                        // Something in the post-login setup failed (usually missing or mismatched slot data), so drop back to a clean disconnected state.
+                        consoleLog.LogError($"Failed to finish setting up the connection: {ex}");
+                        infoStringQueue.Add($"Connected, but setup failed: {ex.Message}\nCheck that the apworld and mod versions match.");
+                        ResetConnection();
                     }
-
-                    // Clear out the item queue.
-                    itemQueue = [];
-
-                    // Fetch all the locations.
-                    ReadOnlyCollection<long> locations = session.Locations.AllLocations;
-                    session.Locations.ScoutLocationsAsync(items =>
-                    {
-                        save.items = items;
-                    },
-                    false, [.. locations]);
-
-                    // Delete save slot 24 if it exists.
-                    // The GOG version doesn't even have the Steam Manager, so we specifically need to compile it out.
-                    #if !GOG
-                    if (File.Exists($"SaveGame/{SteamManager.GetInstance.GetAccountID()}/SaveSlot24.NnT"))
-                        File.Delete($"SaveGame/{SteamManager.GetInstance.GetAccountID()}/SaveSlot24.NnT");
-                    #else
-                    if (File.Exists($"SaveGame/SaveSlot24.NnT"))
-                        File.Delete($"SaveGame/SaveSlot24.NnT");
-                    #endif
-
-                    // Load the now nonexistant save slot 24.
-                    App.getInstance().LoadSaveFile(24);
-
-                    // Force the menu to advance to the main menu.
-                    menu.SaveSlotToFrontEnd();
                 }
             }
 

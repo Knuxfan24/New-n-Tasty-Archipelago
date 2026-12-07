@@ -53,6 +53,10 @@ namespace NNT_Archipealgo.Patchers
         [HarmonyPatch(typeof(ChapterSelectPanel), "UpdateButtons")]
         static void HandleChapterLocks(ref ScrollViewButton[] ___m_acScrollViewButtons)
         {
+            // Nothing to lock or unlock without slot data.
+            if (!Plugin.IsConnected)
+                return;
+
             // Loop through each button, specifically as a ChapterSelectButton rather than a generic ScrollViewButton.
             foreach (ChapterSelectButton button in ___m_acScrollViewButtons)
             {
